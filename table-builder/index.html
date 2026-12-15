@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Superstore Table Builder</title>
+    <link rel="stylesheet" href="src/fonts.css" />
+    <link rel="stylesheet" href="src/styles.css" />
+    <meta name="robots" content="noindex" />
+  </head>
+  <body>
+    <div id="app" class="app">
+      <header class="topbar">
+        <div class="title-block">
+          <h1>Build your own table</h1>
+          <p class="sub" id="provenance">Connecting to Superstore Datasource&hellip;</p>
+        </div>
+        <div class="actions">
+          <button type="button" id="btn-theme" class="btn ghost theme-btn" title="Change the look" aria-label="Change the look">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg>
+          </button>
+          <button type="button" id="btn-reset" class="btn ghost" title="Clear the table and remove all filters">Reset</button>
+          <button type="button" id="btn-copy" class="btn secondary" title="Copy every row as CSV text, ready to paste into a text editor and save as a .csv file">Copy as CSV</button>
+          <button type="button" id="btn-copy-excel" class="btn primary" title="Copy every row so it pastes straight into Excel or Google Sheets cells">Copy for Excel</button>
+          <button type="button" id="btn-export" class="btn primary" title="Download every row of the table as a CSV file" hidden>Export CSV</button>
+        </div>
+      </header>
+
+      <div class="layout" id="layout">
+        <aside class="builder" id="builder" aria-label="Table builder">
+          <div class="builder-head">
+            <span class="builder-title">Table builder</span>
+            <button type="button" id="panel-hide" class="icon-btn panel-toggle" aria-controls="builder" aria-expanded="true" title="Hide the table builder" aria-label="Hide the table builder"><span aria-hidden="true">&laquo;</span></button>
+          </div>
+          <section class="panel">
+            <h2>Add fields</h2>
+            <div class="adder">
+              <label for="dim-field">Dimension</label>
+              <select id="dim-field"></select>
+              <div class="adder-row">
+                <select id="dim-part" aria-label="Date level"></select>
+                <button type="button" id="dim-add-rows" class="btn small" title="Add to Rows">+ Rows</button>
+                <button type="button" id="dim-add-cols" class="btn small" title="Add to Columns, spreading its values across the top">+ Columns</button>
+              </div>
+            </div>
+
+            <div class="adder">
+              <label for="mea-field">Measure</label>
+              <select id="mea-field"></select>
+              <div class="adder-row">
+                <select id="mea-agg" aria-label="Aggregation"></select>
+                <button type="button" id="mea-add" class="btn small" title="Add to Values">+ Values</button>
+              </div>
+            </div>
+
+            <p class="note" id="adder-note" role="status" aria-live="polite"></p>
+          </section>
+
+          <section class="panel">
+            <h2>Layout</h2>
+            <p class="hint">Drag fields to reorder them, or drag a dimension between Rows and Columns. Columns spreads a dimension&rsquo;s values across the top of the table. Use &Sigma; on a field to add a subtotal for each of its values.</p>
+            <div class="shelf">
+              <div class="shelf-head">Rows</div>
+              <ol id="shelf-rows" class="shelf-list" aria-label="Rows"></ol>
+            </div>
+            <div class="shelf">
+              <div class="shelf-head">Columns</div>
+              <ol id="shelf-cols" class="shelf-list" aria-label="Columns"></ol>
+            </div>
+            <div class="shelf">
+              <div class="shelf-head">Values</div>
+              <ol id="shelf-vals" class="shelf-list" aria-label="Values"></ol>
+            </div>
+            <button type="button" id="btn-clear" class="link">Clear all fields</button>
+          </section>
+
+          <section class="panel">
+            <h2>Filters</h2>
+            <label for="filter-field" class="sr-only">Field to filter</label>
+            <div class="adder-row">
+              <select id="filter-field"></select>
+              <button type="button" id="filter-add" class="btn small">Add</button>
+            </div>
+            <div id="filter-list" class="filter-list"></div>
+          </section>
+
+          <section class="panel">
+            <h2>Options</h2>
+            <label class="check"><input type="checkbox" id="opt-total" /> Grand total row</label>
+            <label class="check"><input type="checkbox" id="opt-coltotal" /> Grand total column (when Columns has a field)</label>
+            <label class="check"><input type="checkbox" id="opt-copytotals" /> Include totals and subtotals when copying</label>
+          </section>
+
+          <section class="panel" id="save-hint">
+            <h2>Save this table</h2>
+            <p class="hint">Use Tableau&rsquo;s <strong>Save custom view</strong> button in the toolbar above (it appears once you change the table) and give the view a name. Opening that custom view later rebuilds this table with current data.</p>
+          </section>
+        </aside>
+
+        <button type="button" id="panel-show" class="rail" aria-controls="builder" aria-expanded="false" title="Show the table builder" hidden>
+          <span class="rail-icon" aria-hidden="true">&raquo;</span>
+          <span class="rail-label">Table builder</span>
+          <span class="rail-summary" id="rail-summary"></span>
+        </button>
+
+        <main class="results" aria-label="Table">
+          <div class="status-bar">
+            <p class="status" id="status" role="status" aria-live="polite"></p>
+            <p class="filters-summary" id="filters-summary"></p>
+          </div>
+          <div id="message" class="message" hidden></div>
+          <div class="table-wrap" id="table-wrap">
+            <table id="grid" class="grid">
+              <thead></thead>
+              <tbody></tbody>
+              <tfoot></tfoot>
+            </table>
+            <div id="empty" class="empty" hidden></div>
+          </div>
+          <nav class="pager" id="pager" aria-label="Pages"></nav>
+
+          <section id="csv-fallback" class="csv-fallback" hidden>
+            <div class="csv-head">
+              <p>Your browser blocked the clipboard here. Select the text below and press Ctrl+C (Cmd+C on a Mac), then paste it into a .csv file or Excel.</p>
+              <button type="button" id="csv-close" class="btn small ghost">Close</button>
+            </div>
+            <textarea id="csv-text" readonly spellcheck="false" aria-label="CSV text"></textarea>
+          </section>
+        </main>
+      </div>
+    </div>
+
+    <!-- Tableau Extensions API library. Must load before app.js. -->
+    <script src="data.js"></script>
+    <script src="../shared/tableau-standin.js"></script>
+    <script src="src/app.js"></script>
+  </body>
+</html>
