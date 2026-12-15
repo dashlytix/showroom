@@ -28,6 +28,10 @@
  *     with nothing to count gets 0 for a count and null for anything else.
  *   - A query with no measures returns only combinations that exist in every table it touches,
  *     counting the tables its filters use.
+ *
+ * Rows come back sorted when the query asks for it (sortDirection, sortPriority), in the order
+ * Tableau uses: blanks first going up and last going down, text ignoring case, and numbers inside
+ * text by value, so "8 GB" comes before "16 GB". Otherwise the order means nothing, as in Tableau.
  */
 (function () {
   'use strict';
@@ -80,6 +84,28 @@
     COUNTD: function (v) { return new Set(v).size; }
   };
   function isCount(fn) { return fn === 'COUNT' || fn === 'COUNTD'; }
+
+  // ---- Sorting ---------------------------------------------------------------------------------
+  // Tableau puts a non-breaking space after ordinary spaces and hyphens but before +, digits and
+  // letters. The browser treats it as a space, so ^, which sorts in that range, takes its place.
+  var collator = new Intl.Collator('en', { numeric: true });
+  function sortText(s) { return s.replace(/\u00a0/g, '^'); }
+  function compare(a, b) {
+    if (a === null || b === null) return (a === null ? 0 : 1) - (b === null ? 0 : 1);
+    if (typeof a === 'string') return collator.compare(sortText(a), sortText(b));
+    return a - b;
+  }
+
+  function sortRows(rows, sorts) {
+    if (!sorts.length) return rows;
+    return rows.sort(function (x, y) {
+      for (var i = 0; i < sorts.length; i++) {
+        var c = compare(x[sorts[i].key], y[sorts[i].key]);
+        if (c) return sorts[i].down ? -c : c;
+      }
+      return 0;
+    });
+  }
 
   function fail(message) { throw new Error('Showroom stand-in: ' + message); }
 
@@ -246,7 +272,7 @@
 
   // ---- Running it --------------------------------------------------------------------------------
   DataSource.prototype.query = function (q) {
-    var self = this, dims = [], measures = [], order = [];
+    var self = this, dims = [], measures = [], order = [], sorts = [];
     q.fields.forEach(function (f) {
       if (f.calculation || f.binSize) fail('calculations and bins are not supported: ' + JSON.stringify(f));
       var ratio = !f.function && (self.spec.ratios || {})[f.fieldCaption];
@@ -255,7 +281,11 @@
       else if (!f.function || DATE_FUNCTIONS[f.function]) dims.push(item = self.readDimension(f));
       else fail('the function ' + f.function + ' is not supported');
       order.push(item.key);
+      if (f.sortDirection || f.sortPriority) {
+        sorts.push({ key: item.key, down: f.sortDirection === 'DESC', priority: f.sortPriority || Infinity });
+      }
     });
+    sorts.sort(function (a, b) { return a.priority === b.priority ? 0 : a.priority - b.priority; });
     var filters = (q.filters || []).map(function (f) { return self.readFilter(f); });
     var touched = dims.concat(filters).map(function (x) { return x.table; });
     var groups = new Map();      // group key -> output row
@@ -294,7 +324,7 @@
       // With nothing to group by there is always one row, even when the filters leave no data.
       if (!dims.length && !groups.size) group({});
     }
-    return { data: Array.from(groups.values()) };
+    return { data: sortRows(Array.from(groups.values()), sorts) };
   };
 
   // ---- The parts of the Extensions API the apps use ------------------------------------------------
